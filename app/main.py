@@ -1,4 +1,5 @@
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 from app.core.database import db_manager
 from fastapi.exceptions import RequestValidationError
@@ -19,6 +20,18 @@ app = FastAPI(
     title="CMS Headless - Core API",
     version="1.0.0",
     description="MVP de la API Core (Persistencia y Administración)"
+)
+
+origins = [
+    "http://localhost:5173",
+]
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 app.add_exception_handler(AppError, app_error_handler)

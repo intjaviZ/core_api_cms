@@ -1,6 +1,9 @@
 import asyncpg
 import os
 from typing import AsyncGenerator
+from dotenv import load_dotenv
+
+load_dotenv()
 
 DATABASE_URL = os.getenv("DATA_BASE")
 
@@ -13,7 +16,8 @@ class DatabaseManager:
             dsn=DATABASE_URL,
             min_size=2,
             max_size=10,
-            command_timeout=60
+            command_timeout=60,
+            timeout=15
         )
         print("Conexión a PostgreSQL establecida.")
 

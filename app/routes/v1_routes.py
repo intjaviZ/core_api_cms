@@ -5,10 +5,11 @@ from app.schemas.models import (
     LoginIn, LoginOut, CategoryIn, CategoryOut, TemplateIn, TemplateOut,
     DraftIn, DraftOut, PublicationOut, PublicationStatusPatchIn, PublicationStatus
 )
-from app.repositories.mock_repositories import (
-    MockAdminRepository, MockCategoryRepository, MockTemplateRepository,
-    MockDraftRepository, MockPublicationRepository
-)
+from app.repositories.admin_repository import PgAdminRepository
+from app.repositories.category_repository import PgCategoryRepository
+from app.repositories.draft_repository import PgDraftRepository
+from app.repositories.publication_repository import PgPublicationRepository
+from app.repositories.template_repository import PgTemplateRepository
 from app.services.core_services import (
     AuthService, CategoryService, TemplateService, ContentService
 )
@@ -18,11 +19,11 @@ router = APIRouter(prefix="/api/v1")
 
 # --- Contenedor de Inyección de Dependencias (DIP) ---
 def get_controller() -> CoreController:
-    admin_repo = MockAdminRepository()
-    cat_repo = MockCategoryRepository()
-    tpl_repo = MockTemplateRepository()
-    draft_repo = MockDraftRepository()
-    pub_repo = MockPublicationRepository()
+    admin_repo = PgAdminRepository()
+    cat_repo = PgCategoryRepository()
+    tpl_repo = PgTemplateRepository()
+    draft_repo = PgDraftRepository()
+    pub_repo = PgPublicationRepository()
 
     return CoreController(
         auth_service=AuthService(admin_repo),
