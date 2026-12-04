@@ -40,4 +40,5 @@ dist/
 .DS_Store
 Thumbs.db
 
-/scripts
+# Documentos internos de trabajo con IA
+/IA

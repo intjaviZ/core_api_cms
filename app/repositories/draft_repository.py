@@ -2,16 +2,17 @@ import json
 import asyncpg
 from app.repositories.interfaces import IDraftRepository
 
+
 class PgDraftRepository(IDraftRepository):
     def __init__(self, conn: asyncpg.Connection):
         self.conn = conn
 
     def _map(self, record: asyncpg.Record | None) -> dict | None:
-        if not record: return None
+        if not record:
+            return None
         d = dict(record)
-        # asyncpg devuelve el JSONB como string por defecto a menos que se configure un codec
-        if 'content_blocks' in d and isinstance(d['content_blocks'], str):
-            d['content_blocks'] = json.loads(d['content_blocks'])
+        if "content_blocks" in d and isinstance(d["content_blocks"], str):
+            d["content_blocks"] = json.loads(d["content_blocks"])
         return d
 
     async def get_all(self, category_id: int | None = None) -> list[dict]:
@@ -28,6 +29,11 @@ class PgDraftRepository(IDraftRepository):
         row = await self.conn.fetchrow(query, draft_id)
         return self._map(row)
 
+    async def get_by_id_for_update(self, draft_id: int) -> dict | None:
+        query = "SELECT * FROM drafts WHERE draft_id = $1 FOR UPDATE"
+        row = await self.conn.fetchrow(query, draft_id)
+        return self._map(row)
+
     async def get_by_slug(self, slug: str) -> dict | None:
         query = "SELECT * FROM drafts WHERE slug = $1"
         row = await self.conn.fetchrow(query, slug)
@@ -41,23 +47,34 @@ class PgDraftRepository(IDraftRepository):
             RETURNING *
         """
         row = await self.conn.fetchrow(
-            query, data["title"], data["slug"], data["meta_description"], 
-            data["category_id"], data["template_id"], blocks_json
+            query,
+            data["title"],
+            data["slug"],
+            data["meta_description"],
+            data["category_id"],
+            data["template_id"],
+            blocks_json,
         )
         return self._map(row)
 
     async def update(self, draft_id: int, data: dict) -> dict:
         blocks_json = json.dumps(data["content_blocks"])
         query = """
-            UPDATE drafts 
-            SET title = $1, slug = $2, meta_description = $3, category_id = $4, 
+            UPDATE drafts
+            SET title = $1, slug = $2, meta_description = $3, category_id = $4,
                 template_id = $5, content_blocks = $6::jsonb, updated_at = NOW()
             WHERE draft_id = $7
             RETURNING *
         """
         row = await self.conn.fetchrow(
-            query, data["title"], data["slug"], data["meta_description"], 
-            data["category_id"], data["template_id"], blocks_json, draft_id
+            query,
+            data["title"],
+            data["slug"],
+            data["meta_description"],
+            data["category_id"],
+            data["template_id"],
+            blocks_json,
+            draft_id,
         )
         return self._map(row)
 

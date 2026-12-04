@@ -1,106 +1,117 @@
-# CMS Headless - Core API
+# JAZCREAM CMS - Core API
 
-API REST para administrar el contenido de un CMS headless. Este MVP está construido con FastAPI y expone operaciones de autenticación, categorías, plantillas, borradores y publicaciones.
-
-> **Estado del proyecto:** los repositorios conectados a las rutas son mocks en memoria. Los cambios se pierden al reiniciar el servidor; la integración con persistencia real está pendiente. No usar como está en producción.
+API REST para administrar el contenido del CMS headless **JAZCREAM** (blog y landing page). Construida con **FastAPI** y **PostgreSQL (`asyncpg`)**, integrada con **builder-sites** (generación estática) y **metrics-api** (GraphQL de analítica).
 
 ## Funcionalidades
 
-- Inicio de sesión de administrador con tokens JWT.
-- Gestión de categorías y plantillas.
-- Creación, consulta, actualización y eliminación de borradores.
-- Vista previa HTML y publicación de borradores.
-- Consulta pública de publicaciones publicadas y categorías.
-- Validación de datos y paginación en listados.
+- Inicio de sesión de administrador con JWT (correo/contraseña y Google Identity Services).
+- Gestión de categorías, plantillas no-code (`templates.config`), borradores y publicaciones.
+- Gestión y publicación de la Landing Page y sus assets sin Base64.
+- Proxy seguro de métricas (blog y landing) hacia `metrics-api` por red interna con `X-API-Key`.
+- Vista previa HTML en memoria y publicación transaccional con `builder-sites`.
+- Endpoint `GET /health` para monitoreo y reverse proxy.
 
 ## Tecnologías
 
-- Python 3.10 o superior
+- Python 3.12+ (compatible con Ubuntu Linux y Windows)
 - FastAPI y Uvicorn
-- Pydantic
+- Pydantic v2
 - PyJWT
-- asyncpg (módulo de conexión preparado; la API actualmente usa repositorios mock)
+- asyncpg (PostgreSQL)
+- httpx
 
-## Instalación y ejecución
+## Variables de entorno
 
-Desde la raíz del proyecto, crea y activa un entorno virtual:
+Copia `.env.example` a `.env` y completa tus credenciales:
+
+```bash
+cp .env.example .env
+```
+
+| Variable | Obligatoria | Por defecto | Descripción |
+| --- | --- | --- | --- |
+| `APP_ENV` | No | `development` | `development`, `staging` o `production` (en `production` exige secretos fuertes y desactiva `/docs` por defecto) |
+| `ENABLE_DOCS` | No | `true` en dev / `false` en prod | Habilita o deshabilita `/docs`, `/redoc` y `/openapi.json` |
+| `DATA_BASE` | Sí (en prod) | — | Cadena PostgreSQL (`postgresql://user:pass@127.0.0.1:5432/cms_core_db`) |
+| `JWT_SECRET_KEY` | Sí (en prod) | Aleatoria efímera en dev | Secreto HS256 de al menos 32 caracteres (`openssl rand -hex 32`) |
+| `JWT_ALGORITHM` | No | `HS256` | Algoritmo de firma JWT |
+| `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` | No | `60` | Vigencia del access token en minutos |
+| `JWT_REFRESH_TOKEN_EXPIRE_DAYS` | No | `7` | Vigencia del refresh token en días |
+| `CORS_ORIGINS` | Sí (en prod) | `http://localhost:5173` | Orígenes permitidos separados por coma (ej. `https://jazcream-cms.vercel.app`) |
+| `PUBLIC_API_BASE_URL` | No | Detectado por request / `X-Forwarded-*` | URL pública HTTPS de la API en producción (`https://api-jazcream.ddns.net`) |
+| `PUBLIC_SITE_URL` | No | — | URL pública del sitio estático (`https://jazcream.ddns.net`) |
+| `BUILDER_BASE_URL` | Sí | — | URL interna de `builder-sites` sin barra final |
+| `BUILDER_TIMEOUT_SECONDS` | No | `10` | Timeout HTTP hacia `builder-sites` |
+| `GOOGLE_CLIENT_ID` | No | — | OAuth Client ID de Google Identity Services |
+| `METRICS_API_URL` | Sí (si `METRICS_ENABLED=true` en prod) | `http://127.0.0.1:8002/graphql` | Endpoint GraphQL interno de `metrics-api` |
+| `METRICS_API_KEY` | Sí (si `METRICS_ENABLED=true` en prod) | — | Clave interna `X-API-Key` compartida con `metrics-api` |
+| `METRICS_API_TIMEOUT_SECONDS` | No | `10.0` | Timeout HTTP hacia `metrics-api` |
+| `METRICS_ENABLED` | No | `true` | Activa/desactiva las consultas a `metrics-api` |
+| `SEED_ADMIN_NAME` | Para seed | — | Nombre del administrador inicial |
+| `SEED_ADMIN_EMAIL` | Para seed | — | Correo del administrador inicial (debe coincidir con tu cuenta Google) |
+| `SEED_ADMIN_PASSWORD` | Para seed | — | Contraseña del administrador inicial (mínimo 8 caracteres, no subir a Git) |
+| `SEED_CATEGORIES` | No | — | Categorías iniciales (`Nombre:slug:Descripción\|...`) |
+| `SEED_LANDING_*` | No | — | Datos iniciales opcionales del perfil de la landing |
+
+## Instalación, migraciones y seed
+
+### Linux (Ubuntu 24.04+)
+
+```bash
+python3 -m venv venv
+source venv/bin/activate
+pip install --upgrade pip
+pip install -r requirements.txt
+```
+
+### Windows (PowerShell)
 
 ```powershell
 py -m venv venv
 .\venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
 ```
 
-Instala las dependencias e inicia el servidor:
+### Inicializar esquema SQL y seed data
 
-```powershell
-python -m pip install -r requirements.txt
+```bash
+# 1. Verificar conexión a PostgreSQL
+python -m scripts.test_connection
+
+# 2. Crear esquema completo (000 a 003, idempotente)
+python -m scripts.run_migration up
+
+# 3. Sembrar admin, plantillas, categorías y perfil base desde .env
+python -m scripts.seed_all
+```
+
+*(Si necesitas actualizar la contraseña del admin posteriormente: `python -m scripts.seed_admin --update-password`.)*
+
+## Ejecución
+
+### Desarrollo local
+
+```bash
 python -m uvicorn app.main:app --reload
 ```
 
-En Linux o macOS, activa el entorno con `source venv/bin/activate`.
+### Producción (detrás de Nginx con HTTPS)
 
-La API estará disponible en <http://127.0.0.1:8000>. La documentación interactiva de Swagger UI se encuentra en <http://127.0.0.1:8000/docs> y el esquema OpenAPI en <http://127.0.0.1:8000/openapi.json>.
-
-El modo actual con datos mock no requiere configurar `.env` ni una base de datos.
-
-## Endpoints
-
-Todos los endpoints están versionados bajo `/api/v1`.
-
-| Método | Ruta | Acceso | Descripción |
-|---|---|---|---|
-| `POST` | `/auth/login` | Público | Inicia sesión y devuelve tokens |
-| `POST` | `/categories` | Administrador | Crea una categoría |
-| `GET` | `/categories` | Administrador | Lista categorías |
-| `DELETE` | `/categories/{categoryId}` | Administrador | Elimina una categoría |
-| `POST` | `/templates` | Administrador | Crea una plantilla |
-| `GET` | `/templates` | Administrador | Lista plantillas |
-| `DELETE` | `/templates/{templateId}` | Administrador | Elimina una plantilla |
-| `POST` | `/drafts` | Administrador | Crea un borrador |
-| `GET` | `/drafts` | Administrador | Lista borradores; admite `category_id`, `page` y `limit` |
-| `GET` | `/drafts/{draftId}` | Administrador | Obtiene un borrador |
-| `PUT` | `/drafts/{draftId}` | Administrador | Actualiza un borrador |
-| `DELETE` | `/drafts/{draftId}` | Administrador | Elimina un borrador |
-| `GET` | `/drafts/{draftId}/preview` | Administrador | Genera una vista previa HTML |
-| `POST` | `/drafts/{draftId}/publish` | Administrador | Publica un borrador |
-| `GET` | `/publications` | Administrador | Lista publicaciones; admite `status`, `page` y `limit` |
-| `GET` | `/publications/{publicationId}` | Administrador | Obtiene una publicación |
-| `PATCH` | `/publications/{publicationId}` | Administrador | Cambia el estado de una publicación |
-| `GET` | `/public/publications` | Público | Lista publicaciones publicadas; admite `category`, `page` y `limit` |
-| `GET` | `/public/publications/{slug}` | Público | Obtiene una publicación por slug |
-| `GET` | `/public/categories` | Público | Lista categorías públicas |
-
-Los endpoints protegidos requieren un encabezado `Authorization` con esquema Bearer y el `access_token` devuelto por el inicio de sesión.
-
-Los listados paginados aceptan `page` (desde 1) y `limit` (de 1 a 100). Su respuesta incluye `data` y los metadatos `pagination`.
-
-## Ejemplo de contenido
-
-Los borradores aceptan bloques discriminados por `type`. Por ejemplo:
-
-```json
-{
-  "type": "paragraph",
-  "text": "Contenido del párrafo."
-}
+```bash
+uvicorn app.main:app --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips="127.0.0.1"
 ```
 
-Los tipos disponibles son `header`, `paragraph`, `quote`, `image` y `list`. Las imágenes deben usar una URL `https`.
+## Resincronización con `builder-sites`
 
-## Estructura
+Si `builder-sites` arranca con `dist/` vacío tras un despliegue nuevo:
 
-```text
-app/
-├── controllers/   # Coordinación entre rutas y servicios
-├── core/          # Seguridad, conexión y manejo de errores
-├── repositories/  # Interfaces y repositorios mock
-├── routes/        # Endpoints versionados
-├── schemas/       # Modelos y validación de datos
-└── services/      # Lógica de negocio
+```bash
+python -m scripts.resync_builder --dry-run
+python -m scripts.resync_builder
 ```
 
-## Consideraciones
+## Pruebas
 
-- Los datos de prueba están definidos en los repositorios mock y se reinician al reiniciar el proceso.
-- La autenticación y los secretos actuales son de desarrollo. Antes de desplegar, reemplaza las credenciales de prueba, configura secretos seguros y conecta una persistencia adecuada.
-- No subas archivos `.env` ni credenciales al repositorio.
+```bash
+python -m unittest discover -s tests -v
+```
